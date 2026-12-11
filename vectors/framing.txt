@@ -1,0 +1,835 @@
+# Framing vectors. Format: see README.md in this folder.
+#
+# Wire frame: size u16 (low 15 bits = body length, 0x8000 = secure flag), opcode u16, count u8,
+# crc u8, body. Little-endian. A frame with the secure flag has an encrypted region instead:
+# size u16 | 0x8000, then Blowfish blocks holding opcode u16, count u8, crc u8, body, zero padding
+# up to a multiple of 8 (each 32-bit word little-endian, see blowfish.txt kind = buffer).
+#
+# 'empty' means the reader returns an empty packet: opcode 0 and no body. That is how a reader
+# refuses a frame, so the vectors name it explicitly.
+#
+# kind = count_sequence   count_seed_u32, counts (the first 8 count bytes from NextCountByte).
+#                         A seed of 0 is replaced by 9abfb3b6.
+# kind = crc              crc_seed_u32, data, crc_u8: crc byte of data. Only the low byte of the
+#                         seed counts, and a low byte of 0 counts as 1.
+# kind = plain            opcode_u16, body, frame: unsecured frame, count and crc 0. Parse gives
+#                         the opcode and body back.
+# kind = stamped          count_seed_u32, crc_seed_u32 and numbered packets p0, p1, ...:
+#                         pN_opcode_u16, pN_body, pN_frame, pN_count_u8, pN_crc_u8. The packets are
+#                         framed in order by one security object, so the count byte advances.
+#                         The crc byte is computed over the frame with its crc byte set to 0.
+# kind = encrypted        key (session key, 8), opcode_u16, count_u8, crc_u8, body, frame:
+#                         FrameEncrypted, and ParseEncrypted gives opcode, count, crc and body back
+#                         and marks the packet as secure.
+# kind = relay            frame, opcode_u16, count_u8, crc_u8, body: the zero padded 0x8000 form
+#                         whose body is NOT encrypted (ParseSecureRelay).
+# kind = parse            mode (plain | encrypted | relay), key (for encrypted, else '-'), frame,
+#                         result (ok | empty); for ok also opcode_u16, count_u8, crc_u8, body.
+#                         Lenient cases are listed too: a plain frame whose body is cut short is
+#                         read up to the end of the data, and extra bytes after the body are ignored.
+# kind = massive_write    inner_opcode_u16, inner_body, max_chunk_u16, frames (the number of
+#                         frames), fN_body (N = 0 is the announce, the rest are data frames; the
+#                         opcode is 600d), fN_frame (the same frame as wire bytes).
+# kind = massive_read     fN_opcode_u16, fN_body, fN_ok for the frames fed in order; then
+#                         complete (1/0), take_opcode_u16, take_body, discarded_u8. A frame the
+#                         reader refuses has fN_ok = 0. A refused announce also drops a half-built
+#                         message, which is counted in discarded.
+
+case count_seed_0000007f
+kind = count_sequence
+count_seed_u32 = 0000007f
+counts = b9f79588e475cc20
+end
+
+case count_seed_0000002d
+kind = count_sequence
+count_seed_u32 = 0000002d
+counts = fdc741e187059a88
+end
+
+case count_seed_00000000
+kind = count_sequence
+count_seed_u32 = 00000000
+counts = a66273ffcc4859d5
+end
+
+case count_seed_deadbeef
+kind = count_sequence
+count_seed_u32 = deadbeef
+counts = 0a2cb1b38cf5dd44
+end
+
+case count_seed_00000001
+kind = count_sequence
+count_seed_u32 = 00000001
+counts = 64282031ff9d9133
+end
+
+case crc_known_5000_response
+kind = crc
+crc_seed_u32 = 00000085
+data = 0c000050b900e448d461fac593ec3dade612
+crc_u8 = 54
+end
+
+case crc_seed_6
+kind = crc
+crc_seed_u32 = 00000006
+data = 0c000050000089b2b74dd1d4d6785d401d95
+crc_u8 = 30
+end
+
+case crc_empty_data
+kind = crc
+crc_seed_u32 = 00000085
+data = -
+crc_u8 = 00
+end
+
+case crc_seed_zero_means_one
+kind = crc
+crc_seed_u32 = 00000000
+data = 0104070a0d101316191c1f2225282b2e3134373a
+crc_u8 = b4
+end
+
+case crc_seed_one
+kind = crc
+crc_seed_u32 = 00000001
+data = 0104070a0d101316191c1f2225282b2e3134373a
+crc_u8 = b4
+end
+
+case crc_seed_high_bytes_ignored
+kind = crc
+crc_seed_u32 = 12345685
+data = 090e13181d22272c31363b40454a4f54595e63686d72777c81868b90959a9fa4a9
+crc_u8 = 59
+end
+
+case crc_seed_ff
+kind = crc
+crc_seed_u32 = 000000ff
+data = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
+crc_u8 = f8
+end
+
+case plain_empty_body
+kind = plain
+opcode_u16 = 9000
+body = -
+frame = 000000900000
+end
+
+case plain_ident
+kind = plain
+opcode_u16 = 2001
+body = 0e00446f776e6c6f616453657276657200
+frame = 1100012000000e00446f776e6c6f616453657276657200
+end
+
+case plain_one_byte
+kind = plain
+opcode_u16 = 5000
+body = ff
+frame = 010000500000ff
+end
+
+case plain_seven_bytes
+kind = plain
+opcode_u16 = 1234
+body = 01020304050607
+frame = 07003412000001020304050607
+end
+
+case plain_300_bytes
+kind = plain
+opcode_u16 = a002
+body = 050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b32
+frame = 2c0102a00000050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b32
+end
+
+case plain_opcode_ffff
+kind = plain
+opcode_u16 = ffff
+body = 0205080b0e1114171a
+frame = 0900ffff00000205080b0e1114171a
+end
+
+case plain_255_bytes
+kind = plain
+opcode_u16 = 7001
+body = 010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7
+frame = ff0001700000010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7
+end
+
+case plain_256_bytes_size_high_byte
+kind = plain
+opcode_u16 = 7002
+body = 010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4
+frame = 000102700000010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4
+end
+
+case plain_4097_bytes
+kind = plain
+opcode_u16 = 7003
+body = 010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f401
+frame = 011003700000010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f401
+end
+
+case stamped_known_5000
+kind = stamped
+count_seed_u32 = 0000002d
+crc_seed_u32 = 00000006
+p0_opcode_u16 = 5000
+p0_body = 89b2b74dd1d4d6785d401d95
+p0_frame = 0c000050fdf589b2b74dd1d4d6785d401d95
+p0_count_u8 = fd
+p0_crc_u8 = f5
+end
+
+case stamped_stream_seed7f_85
+kind = stamped
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+p0_opcode_u16 = 5000
+p0_body = 89b2b74dd1d4d6785d401d95
+p0_frame = 0c000050b91389b2b74dd1d4d6785d401d95
+p0_count_u8 = b9
+p0_crc_u8 = 13
+p1_opcode_u16 = 9000
+p1_body = -
+p1_frame = 00000090f7c0
+p1_count_u8 = f7
+p1_crc_u8 = c0
+p2_opcode_u16 = 2001
+p2_body = 03080d12171c21262b30353a
+p2_frame = 0c000120950303080d12171c21262b30353a
+p2_count_u8 = 95
+p2_crc_u8 = 03
+p3_opcode_u16 = 7001
+p3_body = 070a0d101316191c1f2225282b2e3134373a3d404346494c4f5255585b5e6164676a6d707376797c7f8285888b8e9194979a9da0a3a6a9acafb2b5b8bbbec1c4c7cacdd0d3d6d9dcdfe2e5e8ebeef1f4f7fafd000306090c0f1215181b1e2124272a2d30
+p3_frame = 64000170887c070a0d101316191c1f2225282b2e3134373a3d404346494c4f5255585b5e6164676a6d707376797c7f8285888b8e9194979a9da0a3a6a9acafb2b5b8bbbec1c4c7cacdd0d3d6d9dcdfe2e5e8ebeef1f4f7fafd000306090c0f1215181b1e2124272a2d30
+p3_count_u8 = 88
+p3_crc_u8 = 7c
+p4_opcode_u16 = a00f
+p4_body = 01
+p4_frame = 01000fa0e48a01
+p4_count_u8 = e4
+p4_crc_u8 = 8a
+end
+
+case stamped_stream_seed_zero
+kind = stamped
+count_seed_u32 = 00000000
+crc_seed_u32 = 00000000
+p0_opcode_u16 = 1001
+p0_body = 01020304
+p0_frame = 04000110a6a701020304
+p0_count_u8 = a6
+p0_crc_u8 = a7
+p1_opcode_u16 = 1002
+p1_body = 01030507
+p1_frame = 04000210629f01030507
+p1_count_u8 = 62
+p1_crc_u8 = 9f
+p2_opcode_u16 = 1003
+p2_body = 0104070a
+p2_frame = 0400031073450104070a
+p2_count_u8 = 73
+p2_crc_u8 = 45
+end
+
+case encrypted_known_ident
+kind = encrypted
+key = cbe7b22d4dddde2d
+opcode_u16 = 2001
+count_u8 = 95
+crc_u8 = 7a
+body = 090053525f436c69656e7400
+frame = 0c80211b088cb30610055824b4726a4800e4
+end
+
+case encrypted_empty_body
+kind = encrypted
+key = f73af2a993e6ba01
+opcode_u16 = 9000
+count_u8 = 01
+crc_u8 = 00
+body = -
+frame = 008081c331d16988c019
+end
+
+case encrypted_body_1
+kind = encrypted
+key = f73af2a993e6ba01
+opcode_u16 = 7001
+count_u8 = 02
+crc_u8 = 00
+body = 09
+frame = 0180f792e8c5f172bf88
+end
+
+case encrypted_body_3
+kind = encrypted
+key = f73af2a993e6ba01
+opcode_u16 = 7002
+count_u8 = 03
+crc_u8 = 00
+body = 090a0b
+frame = 0380c28d6eb6a95a7e64
+end
+
+case encrypted_body_4_no_pad
+kind = encrypted
+key = f73af2a993e6ba01
+opcode_u16 = 7003
+count_u8 = 04
+crc_u8 = 00
+body = 090a0b0c
+frame = 048040af7422d12acb92
+end
+
+case encrypted_body_5_pad_to_16
+kind = encrypted
+key = f73af2a993e6ba01
+opcode_u16 = 7004
+count_u8 = 05
+crc_u8 = 00
+body = 090a0b0c0d
+frame = 05801693fe3acdc08093420ff1d589ba3e60
+end
+
+case encrypted_body_12
+kind = encrypted
+key = a3b23d0df69fc61f
+opcode_u16 = 2001
+count_u8 = ff
+crc_u8 = 7a
+body = 02132435465768798a9bacbd
+frame = 0c801e4793fdf7b302edce15fb62e823343b
+end
+
+case encrypted_body_100
+kind = encrypted
+key = a3b23d0df69fc61f
+opcode_u16 = 3010
+count_u8 = 80
+crc_u8 = 01
+body = 0104070a0d101316191c1f2225282b2e3134373a3d404346494c4f5255585b5e6164676a6d707376797c7f8285888b8e9194979a9da0a3a6a9acafb2b5b8bbbec1c4c7cacdd0d3d6d9dcdfe2e5e8ebeef1f4f7fafd000306090c0f1215181b1e2124272a
+frame = 6480de6f30abb0fc329165ef3276475eca5c3a5c24bb2350958a802d99a31256401764528b4f87f6db5ca912fafc4ce64bc24196786001cdd6c19bdedf868a802890478766d5773de31fecdf01e5aeef2ff209b0a01edb1eed8313b47c8606935142c11c9fcac777c879
+end
+
+case encrypted_body_252_exact_blocks
+kind = encrypted
+key = a3b23d0df69fc61f
+opcode_u16 = 3011
+count_u8 = 10
+crc_u8 = 20
+body = 030e19242f3a45505b66717c87929da8b3bec9d4dfeaf5000b16212c37424d58636e79848f9aa5b0bbc6d1dce7f2fd08131e29343f4a55606b76818c97a2adb8c3ced9e4effa05101b26313c47525d68737e89949faab5c0cbd6e1ecf7020d18232e39444f5a65707b86919ca7b2bdc8d3dee9f4ff0a15202b36414c57626d78838e99a4afbac5d0dbe6f1fc07121d28333e49545f6a75808b96a1acb7c2cdd8e3eef9040f1a25303b46515c67727d88939ea9b4bfcad5e0ebf6010c17222d38434e59646f7a85909ba6b1bcc7d2dde8f3fe09141f2a35404b56616c77828d98a3aeb9c4cfdae5f0fb06111c27323d48535e69747f8a95a0abb6c1cc
+frame = fc804e73d68912e6faf86b404ae2a17cc1ceeac8e467b9683c902530bf26db193d4452e61be58653b053c8529dabd5bd7ba01142170519e4cf5cfa7cc3515c4a9a5b8b2e4fa0214c608cb4ec38d24061684355e693df8f73c05d5b071acf667ed175ed7b4bcf6c8a7ecdd3e0dd274c7561162d3a8719ec824b87b2ce1ccb3a46b8a9439b0e12356f210eed218e3f6c25c2bf0d71b1e4679f600e588ce404b595a1547a9fe7f0d1b7af66854b1d6e6ae3210621cb73323a7000387c7e1663b3cbf445890cd4f504f1dcd8de282a70a6278bee789b15e555c7e90a6c82bcc53a6b54beaf940bfba0154adf1b1c341779d73789b1402ba9f2eaa0ffe3f8aad6eeddddca
+end
+
+case encrypted_body_253_extra_block
+kind = encrypted
+key = a3b23d0df69fc61f
+opcode_u16 = 3012
+count_u8 = 10
+crc_u8 = 20
+body = 030e19242f3a45505b66717c87929da8b3bec9d4dfeaf5000b16212c37424d58636e79848f9aa5b0bbc6d1dce7f2fd08131e29343f4a55606b76818c97a2adb8c3ced9e4effa05101b26313c47525d68737e89949faab5c0cbd6e1ecf7020d18232e39444f5a65707b86919ca7b2bdc8d3dee9f4ff0a15202b36414c57626d78838e99a4afbac5d0dbe6f1fc07121d28333e49545f6a75808b96a1acb7c2cdd8e3eef9040f1a25303b46515c67727d88939ea9b4bfcad5e0ebf6010c17222d38434e59646f7a85909ba6b1bcc7d2dde8f3fe09141f2a35404b56616c77828d98a3aeb9c4cfdae5f0fb06111c27323d48535e69747f8a95a0abb6c1ccd7
+frame = fd80e11203eed94865116b404ae2a17cc1ceeac8e467b9683c902530bf26db193d4452e61be58653b053c8529dabd5bd7ba01142170519e4cf5cfa7cc3515c4a9a5b8b2e4fa0214c608cb4ec38d24061684355e693df8f73c05d5b071acf667ed175ed7b4bcf6c8a7ecdd3e0dd274c7561162d3a8719ec824b87b2ce1ccb3a46b8a9439b0e12356f210eed218e3f6c25c2bf0d71b1e4679f600e588ce404b595a1547a9fe7f0d1b7af66854b1d6e6ae3210621cb73323a7000387c7e1663b3cbf445890cd4f504f1dcd8de282a70a6278bee789b15e555c7e90a6c82bcc53a6b54beaf940bfba0154adf1b1c341779d73789b1402ba9f2eaa0ffe3f8aad6eeddddca4a6f12da9d616715
+end
+
+case relay_body_7
+kind = relay
+frame = 07804c70b30014ed08aabbccdd0000000000
+opcode_u16 = 704c
+count_u8 = b3
+crc_u8 = 00
+body = 14ed08aabbccdd
+end
+
+case relay_body_4
+kind = relay
+frame = 04800170010201020304
+opcode_u16 = 7001
+count_u8 = 01
+crc_u8 = 02
+body = 01020304
+end
+
+case relay_empty_body
+kind = relay
+frame = 00800270030400000000
+opcode_u16 = 7002
+count_u8 = 03
+crc_u8 = 04
+body = -
+end
+
+case relay_body_12
+kind = relay
+frame = 0c800370f00f09121b242d363f48515a636c
+opcode_u16 = 7003
+count_u8 = f0
+crc_u8 = 0f
+body = 09121b242d363f48515a636c
+end
+
+case parse_plain_empty_input
+kind = parse
+mode = plain
+key = -
+frame = -
+result = empty
+end
+
+case parse_plain_five_bytes
+kind = parse
+mode = plain
+key = -
+frame = 10004c7000
+result = empty
+end
+
+case parse_plain_header_only
+kind = parse
+mode = plain
+key = -
+frame = 000000500000
+result = ok
+opcode_u16 = 5000
+count_u8 = 00
+crc_u8 = 00
+body = -
+end
+
+case parse_plain_truncated_body_is_clamped
+kind = parse
+mode = plain
+key = -
+frame = 40004c700102aabbccdd
+result = ok
+opcode_u16 = 704c
+count_u8 = 01
+crc_u8 = 02
+body = aabbccdd
+end
+
+case parse_plain_extra_bytes_ignored
+kind = parse
+mode = plain
+key = -
+frame = 02004c7000000102aabbccdd
+result = ok
+opcode_u16 = 704c
+count_u8 = 00
+crc_u8 = 00
+body = 0102
+end
+
+case parse_plain_flag_bit_masked
+kind = parse
+mode = plain
+key = -
+frame = 02804c70000001020304
+result = ok
+opcode_u16 = 704c
+count_u8 = 00
+crc_u8 = 00
+body = 0102
+end
+
+case parse_encrypted_empty_input
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = -
+result = empty
+end
+
+case parse_encrypted_one_byte
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 04
+result = empty
+end
+
+case parse_encrypted_flag_but_no_region
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 0480
+result = empty
+end
+
+case parse_encrypted_four_bytes
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 04804c70
+result = empty
+end
+
+case parse_encrypted_without_flag_is_plain
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 04004c70000001020304
+result = ok
+opcode_u16 = 704c
+count_u8 = 00
+crc_u8 = 00
+body = 01020304
+end
+
+case parse_encrypted_one_byte_short
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 0c80f527d96f0542571a153f8b669cffc8
+result = empty
+end
+
+case parse_encrypted_one_byte_long
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 0c80f527d96f0542571a153f8b669cffc80a00
+result = empty
+end
+
+case parse_encrypted_one_block_short
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 0c80f527d96f0542571a
+result = empty
+end
+
+case parse_encrypted_good_control
+kind = parse
+mode = encrypted
+key = f73af2a993e6ba01
+frame = 0c80f527d96f0542571a153f8b669cffc80a
+result = ok
+opcode_u16 = 7001
+count_u8 = 01
+crc_u8 = 00
+body = 0102030405060708090a0b0c
+end
+
+case parse_relay_five_bytes
+kind = parse
+mode = relay
+key = -
+frame = 07804c7000
+result = empty
+end
+
+case parse_relay_wrong_length
+kind = parse
+mode = relay
+key = -
+frame = 07804c70b30014ed08aabbccdd000000000000
+result = empty
+end
+
+case parse_relay_missing_pad
+kind = parse
+mode = relay
+key = -
+frame = 07804c70b30014ed08aabbccdd
+result = empty
+end
+
+case parse_relay_good_control
+kind = parse
+mode = relay
+key = -
+frame = 07804c70b30014ed08aabbccdd0000000000
+result = ok
+opcode_u16 = 704c
+count_u8 = b3
+crc_u8 = 00
+body = 14ed08aabbccdd
+end
+
+case parse_relay_without_flag_is_plain
+kind = parse
+mode = relay
+key = -
+frame = 02004c70b3000102
+result = ok
+opcode_u16 = 704c
+count_u8 = b3
+crc_u8 = 00
+body = 0102
+end
+
+case massive_write_single_chunk
+kind = massive_write
+inner_opcode_u16 = 2005
+inner_body = 0102030405
+max_chunk_u16 = 1000
+frames = 2
+f0_body = 0101000520
+f0_frame = 05000d6000000101000520
+f1_body = 000102030405
+f1_frame = 06000d600000000102030405
+end
+
+case massive_write_empty_inner
+kind = massive_write
+inner_opcode_u16 = 6005
+inner_body = -
+max_chunk_u16 = 1000
+frames = 2
+f0_body = 0101000560
+f0_frame = 05000d6000000101000560
+f1_body = 00
+f1_frame = 01000d60000000
+end
+
+case massive_write_three_chunks
+kind = massive_write
+inner_opcode_u16 = 6008
+inner_body = 0102030405060708090a
+max_chunk_u16 = 0004
+frames = 4
+f0_body = 0103000860
+f0_frame = 05000d6000000103000860
+f1_body = 0001020304
+f1_frame = 05000d6000000001020304
+f2_body = 0005060708
+f2_frame = 05000d6000000005060708
+f3_body = 00090a
+f3_frame = 03000d60000000090a
+end
+
+case massive_write_exact_multiple
+kind = massive_write
+inner_opcode_u16 = 6008
+inner_body = 0102030405060708
+max_chunk_u16 = 0004
+frames = 3
+f0_body = 0102000860
+f0_frame = 05000d6000000102000860
+f1_body = 0001020304
+f1_frame = 05000d6000000001020304
+f2_body = 0005060708
+f2_frame = 05000d6000000005060708
+end
+
+case massive_write_chunk_1
+kind = massive_write
+inner_opcode_u16 = 6202
+inner_body = 010203
+max_chunk_u16 = 0001
+frames = 4
+f0_body = 0103000262
+f0_frame = 05000d6000000103000262
+f1_body = 0001
+f1_frame = 02000d6000000001
+f2_body = 0002
+f2_frame = 02000d6000000002
+f3_body = 0003
+f3_frame = 02000d6000000003
+end
+
+case massive_read_one_chunk
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0101000520
+f0_ok = 1
+f1_opcode_u16 = 600d
+f1_body = 00aabbcc
+f1_ok = 1
+complete = 1
+take_opcode_u16 = 2005
+take_body = aabbcc
+discarded_u8 = 00
+end
+
+case massive_read_two_chunks
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0102000520
+f0_ok = 1
+f1_opcode_u16 = 600d
+f1_body = 00aabb
+f1_ok = 1
+f2_opcode_u16 = 600d
+f2_body = 00ccdd
+f2_ok = 1
+complete = 1
+take_opcode_u16 = 2005
+take_body = aabbccdd
+discarded_u8 = 00
+end
+
+case massive_read_zero_chunks
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0100000720
+f0_ok = 1
+complete = 1
+take_opcode_u16 = 2007
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_missing_last_chunk
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0102000520
+f0_ok = 1
+f1_opcode_u16 = 600d
+f1_body = 00aabb
+f1_ok = 1
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_other_opcode_refused
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0101000520
+f0_ok = 1
+f1_opcode_u16 = 7001
+f1_body = 00aa
+f1_ok = 0
+f2_opcode_u16 = 600d
+f2_body = 00bb
+f2_ok = 1
+complete = 1
+take_opcode_u16 = 2005
+take_body = bb
+discarded_u8 = 00
+end
+
+case massive_read_empty_body_refused
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = -
+f0_ok = 0
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_data_without_announce
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 00aa
+f0_ok = 0
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_extra_data_refused
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0101000520
+f0_ok = 1
+f1_opcode_u16 = 600d
+f1_body = 00aa
+f1_ok = 1
+f2_opcode_u16 = 600d
+f2_body = 00bb
+f2_ok = 0
+complete = 1
+take_opcode_u16 = 2005
+take_body = aa
+discarded_u8 = 00
+end
+
+case massive_read_announce_wrong_length
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 01010005
+f0_ok = 0
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_announce_too_many_chunks
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0101100520
+f0_ok = 0
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_announce_4096_chunks_ok
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0100100520
+f0_ok = 1
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_unknown_part_type
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0101000520
+f0_ok = 1
+f1_opcode_u16 = 600d
+f1_body = 02aa
+f1_ok = 0
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 00
+end
+
+case massive_read_new_announce_drops_old
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0102000520
+f0_ok = 1
+f1_opcode_u16 = 600d
+f1_body = 00aa
+f1_ok = 1
+f2_opcode_u16 = 600d
+f2_body = 0101000520
+f2_ok = 1
+f3_opcode_u16 = 600d
+f3_body = 00bb
+f3_ok = 1
+complete = 1
+take_opcode_u16 = 2005
+take_body = bb
+discarded_u8 = 01
+end
+
+case massive_read_bad_announce_drops_old
+kind = massive_read
+f0_opcode_u16 = 600d
+f0_body = 0102000520
+f0_ok = 1
+f1_opcode_u16 = 600d
+f1_body = 00aa
+f1_ok = 1
+f2_opcode_u16 = 600d
+f2_body = 0102
+f2_ok = 0
+complete = 0
+take_opcode_u16 = 0000
+take_body = -
+discarded_u8 = 01
+end

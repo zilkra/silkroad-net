@@ -42,7 +42,8 @@ if(SILKROAD_NET_BUILD_TESTS)
     set(SILKROAD_NET_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../vectors")
     foreach(t
         blowfish_tests md5_tests packet_tests
-        net_log_tests connector_tests handshake_random_tests)
+        net_log_tests connector_tests handshake_random_tests
+        vectors_blowfish vectors_md5 vectors_handshake vectors_framing)
         add_executable(${t} tests/${t}.cpp)
         target_link_libraries(${t} PRIVATE silkroad::net)
         target_compile_definitions(${t} PRIVATE SILKROAD_VECTORS_DIR="${SILKROAD_NET_VECTORS_DIR}")

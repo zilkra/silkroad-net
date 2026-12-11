@@ -1,0 +1,347 @@
+# Blowfish vectors. Format: see README.md in this folder.
+#
+# kind = block   one 8-byte block, big-endian words, as in the published tables.
+#                key, left_u32, right_u32 (plaintext), cipher_left_u32, cipher_right_u32.
+#                Encode the block, compare, decode, compare with the plaintext.
+# kind = buffer  the Silkroad byte form: a buffer of whole 8-byte blocks, every 32-bit word is
+#                little-endian in the buffer. key (any length 4..56), plain, cipher.
+#                Encode(plain) = cipher and Decode(cipher) = plain. Bytes past the last whole
+#                block are left alone (the vectors only use whole blocks).
+# Expected values come from independent implementations, not from this library (the 1 to 3 byte
+# key rows come from the published table only).
+
+case block_table_00
+kind = block
+key = 0000000000000000
+left_u32 = 00000000
+right_u32 = 00000000
+cipher_left_u32 = 4ef99745
+cipher_right_u32 = 6198dd78
+end
+
+case block_table_01
+kind = block
+key = ffffffffffffffff
+left_u32 = ffffffff
+right_u32 = ffffffff
+cipher_left_u32 = 51866fd5
+cipher_right_u32 = b85ecb8a
+end
+
+case block_table_02
+kind = block
+key = 3000000000000000
+left_u32 = 10000000
+right_u32 = 00000001
+cipher_left_u32 = 7d856f9a
+cipher_right_u32 = 613063f2
+end
+
+case block_table_03
+kind = block
+key = 1111111111111111
+left_u32 = 11111111
+right_u32 = 11111111
+cipher_left_u32 = 2466dd87
+cipher_right_u32 = 8b963c9d
+end
+
+case block_table_04
+kind = block
+key = 0123456789abcdef
+left_u32 = 11111111
+right_u32 = 11111111
+cipher_left_u32 = 61f9c380
+cipher_right_u32 = 2281b096
+end
+
+case block_table_05
+kind = block
+key = 1111111111111111
+left_u32 = 01234567
+right_u32 = 89abcdef
+cipher_left_u32 = 7d0cc630
+cipher_right_u32 = afda1ec7
+end
+
+case block_table_06
+kind = block
+key = fedcba9876543210
+left_u32 = 01234567
+right_u32 = 89abcdef
+cipher_left_u32 = 0aceab0f
+cipher_right_u32 = c6a0a28d
+end
+
+case block_table_07
+kind = block
+key = 7ca110454a1a6e57
+left_u32 = 01a1d6d0
+right_u32 = 39776742
+cipher_left_u32 = 59c68245
+cipher_right_u32 = eb05282b
+end
+
+case block_keylen_01
+kind = block
+key = f0
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = f9ad597c
+cipher_right_u32 = 49db005e
+end
+
+case block_keylen_02
+kind = block
+key = f0e1
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = e91d21c1
+cipher_right_u32 = d961a6d6
+end
+
+case block_keylen_03
+kind = block
+key = f0e1d2
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = e9c2b70a
+cipher_right_u32 = 1bc65cf3
+end
+
+case block_keylen_04
+kind = block
+key = f0e1d2c3
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = be1e6394
+cipher_right_u32 = 08640f05
+end
+
+case block_keylen_05
+kind = block
+key = f0e1d2c3b4
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = b39e4448
+cipher_right_u32 = 1bdb1e6e
+end
+
+case block_keylen_06
+kind = block
+key = f0e1d2c3b4a5
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 9457aa83
+cipher_right_u32 = b1928c0d
+end
+
+case block_keylen_07
+kind = block
+key = f0e1d2c3b4a596
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 8bb77032
+cipher_right_u32 = f960629d
+end
+
+case block_keylen_08
+kind = block
+key = f0e1d2c3b4a59687
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = e87a244e
+cipher_right_u32 = 2cc85e82
+end
+
+case block_keylen_09
+kind = block
+key = f0e1d2c3b4a5968778
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 15750e7a
+cipher_right_u32 = 4f4ec577
+end
+
+case block_keylen_10
+kind = block
+key = f0e1d2c3b4a596877869
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 122ba70b
+cipher_right_u32 = 3ab64ae0
+end
+
+case block_keylen_11
+kind = block
+key = f0e1d2c3b4a5968778695a
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 3a833c9a
+cipher_right_u32 = ffc537f6
+end
+
+case block_keylen_12
+kind = block
+key = f0e1d2c3b4a5968778695a4b
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 9409da87
+cipher_right_u32 = a90f6bf2
+end
+
+case block_keylen_13
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 884f8062
+cipher_right_u32 = 5060b8b4
+end
+
+case block_keylen_14
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 1f85031c
+cipher_right_u32 = 19e11968
+end
+
+case block_keylen_15
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 79d9373a
+cipher_right_u32 = 714ca34f
+end
+
+case block_keylen_16
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 93142887
+cipher_right_u32 = ee3be15c
+end
+
+case block_keylen_17
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f00
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 03429e83
+cipher_right_u32 = 8ce2d14b
+end
+
+case block_keylen_18
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f0011
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = a4299e27
+cipher_right_u32 = 469ff67b
+end
+
+case block_keylen_19
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f001122
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = afd5aed1
+cipher_right_u32 = c1bc96a8
+end
+
+case block_keylen_20
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f00112233
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 10851c0e
+cipher_right_u32 = 3858da9f
+end
+
+case block_keylen_21
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f0011223344
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = e6f51ed7
+cipher_right_u32 = 9b9db21f
+end
+
+case block_keylen_22
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f001122334455
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 64a6e14a
+cipher_right_u32 = fd36b46f
+end
+
+case block_keylen_23
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f00112233445566
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 80c7d7d4
+cipher_right_u32 = 5a5479ad
+end
+
+case block_keylen_24
+kind = block
+key = f0e1d2c3b4a5968778695a4b3c2d1e0f0011223344556677
+left_u32 = fedcba98
+right_u32 = 76543210
+cipher_left_u32 = 05044b62
+cipher_right_u32 = fa52d080
+end
+
+case buffer_zero_key_zero_block
+kind = buffer
+note = zero key; the block serialises as 4597f94e78dd9861
+key = 0000000000000000
+plain = 0000000000000000
+cipher = 4597f94e78dd9861
+end
+
+case buffer_three_blocks_key16
+kind = buffer
+note = three blocks, 16-byte key
+key = 303132333435363738393a3b3c3d3e3f
+plain = 0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e
+cipher = 7271d1c63e64bc78b1dacd5327e75772e018f02a63419b3f
+end
+
+case buffer_four_blocks_key4
+kind = buffer
+note = shortest key the oracle accepts
+key = 01020304
+plain = 0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e0001020304050607
+cipher = 243e88371bbc1cc232d14069392ca0e13595ac2364837dd4cad95260d195b27d
+end
+
+case buffer_key56
+kind = buffer
+note = longest Blowfish key
+key = 01060b10151a1f24292e33383d42474c51565b60656a6f74797e83888d92979ca1a6abb0b5babfc4c9ced3d8dde2e7ecf1f6fb00050a0f14
+plain = 0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e
+cipher = abc5be76d650cf6af5b6bf3a5e836967df86a56e32638d43
+end
+
+case buffer_session_key_a
+kind = buffer
+note = 8-byte session key, one packet region padded to 8
+key = f73af2a993e6ba01
+plain = 01209a7a090053525f436c69656e7400
+cipher = 4345f5590853424360fc498adc572386
+end
+
+case buffer_session_key_b
+kind = buffer
+note = 8-byte session key, one packet region padded to 8
+key = a3b23d0df69fc61f
+plain = 01209a7a090053525f436c69656e7400
+cipher = 8cb9db5f1bb07d1c12a09564babb9409
+end

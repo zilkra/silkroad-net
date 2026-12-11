@@ -1,0 +1,247 @@
+# Handshake vectors. Format: see README.md in this folder.
+#
+# The handshake is the 0x5000 exchange that sets up the session key:
+#   server -> client  hello: opcode 5000, body = flags (0e), blowfish seed (8), count seed (u32),
+#                     crc seed (u32), then 20 bytes of material: handshake key (8), g, p, A (u32 each)
+#   client -> server  response: opcode 5000, body = B (u32) + client signature (8)
+#   server -> client  proof: opcode 5000, body = 10 + server signature (8)
+# After the proof both sides use Blowfish with the session key for encrypted frames.
+#
+# Integers are little-endian on the wire and written here as plain hex numbers (_u32).
+# Frames are complete wire bytes: size u16, opcode u16, count, crc, body.
+#
+# kind = setup_body        BuildHandshakeSetup: flags_u8, count_seed_u32, crc_seed_u32, key (8),
+#                          material (20 or '-'), body. Bit 0x02 adds key, 0x04 adds both seeds,
+#                          0x08 adds material. Missing material is zero filled when 0x08 is set.
+# kind = client_response   hello (the 37 body bytes), y_u32 (client private exponent), response (12),
+#                          server_proof (the 8 signature bytes). The client accepts the proof.
+# kind = full              a whole handshake and the first frames after it, from a fixed random
+#                          stream (see below). Every value is listed in the order it is produced.
+# kind = reject_response   a server in a known state (g, p, x, A, hs_key) refuses a 12 byte response.
+# kind = reject_proof      a client that answered 'hello' refuses 'proof' and gets no session key.
+# kind = reject_hello      the client refuses a hello body (too short, empty or wrong flags).
+#
+# Random stream for kind = full: the server reads its random values from 'random' in this order:
+# 4 bytes (little-endian u32) for each prime candidate (g and p), 4 bytes for the private exponent
+# x, then 8 bytes for the handshake key. A candidate is masked with 7fffffff, forced odd, and moved
+# up by 2 until it is prime; the smaller prime is g. x is masked with 7fffffff. A zero key byte is
+# read again. The client private exponent y is given directly (client_y_u32).
+# A = g^x mod p, B = g^y mod p, shared = A^y mod p = B^x mod p.
+# Frames in this file: the server sends the hello and the proof unstamped (count 0, crc 0); the
+# client stamps its response with its own count and crc generators (seeded from the hello); after
+# the proof the server stamps with its generators and the client sends an encrypted frame.
+
+case setup_all_flags
+kind = setup_body
+flags_u8 = 0e
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+key = f73af2a993e6ba01
+material = a3b23d0df69fc61f8b64005fe9b40a73f1ae6d3e
+body = 0ef73af2a993e6ba017f00000085000000a3b23d0df69fc61f8b64005fe9b40a73f1ae6d3e
+end
+
+case setup_key_and_seeds
+kind = setup_body
+flags_u8 = 06
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+key = f73af2a993e6ba01
+material = -
+body = 06f73af2a993e6ba017f00000085000000
+end
+
+case setup_material_only
+kind = setup_body
+flags_u8 = 08
+count_seed_u32 = 00000000
+crc_seed_u32 = 00000000
+key = 0000000000000000
+material = a3b23d0df69fc61f8b64005fe9b40a73f1ae6d3e
+body = 08a3b23d0df69fc61f8b64005fe9b40a73f1ae6d3e
+end
+
+case setup_material_missing_is_zero
+kind = setup_body
+flags_u8 = 08
+count_seed_u32 = 00000000
+crc_seed_u32 = 00000000
+key = 0000000000000000
+material = -
+body = 080000000000000000000000000000000000000000
+end
+
+case setup_key_only
+kind = setup_body
+flags_u8 = 02
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+key = f73af2a993e6ba01
+material = -
+body = 02f73af2a993e6ba01
+end
+
+case setup_flags_only
+kind = setup_body
+flags_u8 = 00
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+key = f73af2a993e6ba01
+material = -
+body = 00
+end
+
+case client_known_response
+kind = client_response
+hello = 0e70eea85ccc7cb6972d00000006000000bd0c48a00b7c842273e279557f9fa96cbf96d964
+y_u32 = 31ee9392
+response = 89b2b74dd1d4d6785d401d95
+server_proof = 9ff0c979eff235d9
+end
+
+case full_a
+kind = full
+random = 395a34124f77215e6b010007a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+key = f73af2a993e6ba01
+client_y_u32 = 31e1b012
+g_u32 = 12345a51
+p_u32 = 5e21776b
+x_u32 = 0700016b
+A_u32 = 3e598423
+hs_key = a3b23d0df69fc61f
+material = a3b23d0df69fc61f515a34126b77215e2384593e
+setup_body = 0ef73af2a993e6ba017f00000085000000a3b23d0df69fc61f515a34126b77215e2384593e
+hello_frame = 2500005000000ef73af2a993e6ba017f00000085000000a3b23d0df69fc61f515a34126b77215e2384593e
+B_u32 = 2ba3f0be
+shared_u32 = 53bf7316
+client_signature = e3ddb8e28fb77266
+response_body = bef0a32be3ddb8e28fb77266
+response_frame = 0c000050b9c1bef0a32be3ddb8e28fb77266
+server_signature = c3e3d5b8f911f24e
+proof_frame = 09000050000010c3e3d5b8f911f24e
+session_key = 1f9ac26ef98a4e6a
+ack_frame = 00000090b9d7
+ident_frame = 0c801f4d40cc07ba4f1e5e560d9ac10b64e5
+end
+
+case full_b
+kind = full
+random = d5a1c07e2b8800339e17f4a1c0ffee0102030405
+count_seed_u32 = 0000002d
+crc_seed_u32 = 00000006
+key = 0102030405060708
+client_y_u32 = 10c0ffee
+g_u32 = 3300882d
+p_u32 = 7ec0a1db
+x_u32 = 21f4179e
+A_u32 = 4c95a7a7
+hs_key = c0ffee0102030405
+material = c0ffee01020304052d880033dba1c07ea7a7954c
+setup_body = 0e01020304050607082d00000006000000c0ffee01020304052d880033dba1c07ea7a7954c
+hello_frame = 2500005000000e01020304050607082d00000006000000c0ffee01020304052d880033dba1c07ea7a7954c
+B_u32 = 4796a2c0
+shared_u32 = 2434b24f
+client_signature = 5d58aac4a34a5063
+response_body = c0a296475d58aac4a34a5063
+response_frame = 0c000050fd28c0a296475d58aac4a34a5063
+server_signature = 9da38cf440eef899
+proof_frame = 090000500000109da38cf440eef899
+session_key = d24bcb2956bb3f29
+ack_frame = 00000090fdae
+ident_frame = 0c8057f9c9242d028e25bab506570dc639fc
+end
+
+case full_c
+kind = full
+random = 7fffffff01234567fffffe0f1122334455667788
+count_seed_u32 = 9abfb3b6
+crc_seed_u32 = ffffff01
+key = ffeeddccbbaa9988
+client_y_u32 = 00000d2b
+g_u32 = 67452301
+p_u32 = 7fffff97
+x_u32 = 0ffeffff
+A_u32 = 036a6e3b
+hs_key = 1122334455667788
+material = 11223344556677880123456797ffff7f3b6e6a03
+setup_body = 0effeeddccbbaa9988b6b3bf9a01ffffff11223344556677880123456797ffff7f3b6e6a03
+hello_frame = 2500005000000effeeddccbbaa9988b6b3bf9a01ffffff11223344556677880123456797ffff7f3b6e6a03
+B_u32 = 01530c02
+shared_u32 = 743491dd
+client_signature = f739be5317a4ed12
+response_body = 020c5301f739be5317a4ed12
+response_frame = 0c000050a6ed020c5301f739be5317a4ed12
+server_signature = b623542c1c1cd01b
+proof_frame = 09000050000010b623542c1c1cd01b
+session_key = e09459ff609cd977
+ack_frame = 00000090a63d
+ident_frame = 0c803042bf1319b0d67d4efdf2d2017a90fe
+end
+
+case reject_response_signature_byte
+kind = reject_response
+g_u32 = 12345a51
+p_u32 = 5e21776b
+x_u32 = 0700016b
+A_u32 = 3e598423
+hs_key = a3b23d0df69fc61f
+response = bef0a32be2ddb8e28fb77266
+end
+
+case reject_response_public_value
+kind = reject_response
+g_u32 = 12345a51
+p_u32 = 5e21776b
+x_u32 = 0700016b
+A_u32 = 3e598423
+hs_key = a3b23d0df69fc61f
+response = bff0a32be3ddb8e28fb77266
+end
+
+case reject_response_zero_signature
+kind = reject_response
+g_u32 = 12345a51
+p_u32 = 5e21776b
+x_u32 = 0700016b
+A_u32 = 3e598423
+hs_key = a3b23d0df69fc61f
+response = bef0a32b0000000000000000
+end
+
+case reject_proof_flipped_byte
+kind = reject_proof
+hello = 0ef73af2a993e6ba017f00000085000000a3b23d0df69fc61f515a34126b77215e2384593e
+y_u32 = 31e1b012
+proof = c3e3d5b8f911f2ce
+end
+
+case reject_proof_too_short
+kind = reject_proof
+hello = 0ef73af2a993e6ba017f00000085000000a3b23d0df69fc61f515a34126b77215e2384593e
+y_u32 = 31e1b012
+proof = c3e3d5b8f911f2
+end
+
+case reject_proof_empty
+kind = reject_proof
+hello = 0ef73af2a993e6ba017f00000085000000a3b23d0df69fc61f515a34126b77215e2384593e
+y_u32 = 31e1b012
+proof = -
+end
+
+case reject_hello_wrong_flags
+kind = reject_hello
+hello = 0cf73af2a993e6ba017f00000085000000a3b23d0df69fc61f515a34126b77215e2384593e
+end
+
+case reject_hello_one_byte_short
+kind = reject_hello
+hello = 0ef73af2a993e6ba017f00000085000000a3b23d0df69fc61f515a34126b77215e238459
+end
+
+case reject_hello_empty
+kind = reject_hello
+hello = -
+end
