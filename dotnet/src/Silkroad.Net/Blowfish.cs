@@ -206,10 +206,21 @@ namespace Silkroad.Net
             return sum;
         }
 
+        private static int FirstNonZero(uint[] x)
+        {
+            int i = 0;
+            while (i < x.Length && x[i] == 0)
+            {
+                i++;
+            }
+            return i;
+        }
+
+        // The series terms shrink quickly, so most of their leading words are zero: start at the first word that is not.
         private static void DivSmall(uint[] x, uint d)
         {
             ulong rem = 0;
-            for (int i = 0; i < x.Length; i++)
+            for (int i = FirstNonZero(x); i < x.Length; i++)
             {
                 ulong cur = (rem << 32) | x[i];
                 x[i] = (uint)(cur / d);
@@ -230,8 +241,9 @@ namespace Silkroad.Net
 
         private static void Add(uint[] x, uint[] y)
         {
+            int first = FirstNonZero(y);
             ulong carry = 0;
-            for (int i = x.Length - 1; i >= 0; i--)
+            for (int i = x.Length - 1; i >= 0 && (i >= first || carry != 0); i--)
             {
                 ulong cur = (ulong)x[i] + y[i] + carry;
                 x[i] = (uint)cur;
@@ -241,8 +253,9 @@ namespace Silkroad.Net
 
         private static void Subtract(uint[] x, uint[] y)
         {
+            int first = FirstNonZero(y);
             long borrow = 0;
-            for (int i = x.Length - 1; i >= 0; i--)
+            for (int i = x.Length - 1; i >= 0 && (i >= first || borrow != 0); i--)
             {
                 long cur = (long)x[i] - y[i] - borrow;
                 borrow = cur < 0 ? 1 : 0;
