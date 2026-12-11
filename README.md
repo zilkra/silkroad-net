@@ -6,7 +6,7 @@ Blowfish, MD5 and a TCP connector. The same behaviour is kept in every language 
 | Folder     | What it holds                                                    | State        |
 |------------|------------------------------------------------------------------|--------------|
 | `cpp/`     | C++17 static library `silkroad_net` and its tests                | available    |
-| `dotnet/`  | C# library with the same API surface                             | coming       |
+| `dotnet/`  | C# library (netstandard2.1 and net8.0) with the same behaviour   | available    |
 | `vectors/` | Language-neutral test cases that every implementation must pass  | available    |
 
 ## What the library does
@@ -18,7 +18,8 @@ Blowfish, MD5 and a TCP connector. The same behaviour is kept in every language 
 - A blocking TCP connector (Winsock on Windows, POSIX sockets on Linux).
 - A logging hook: the library never logs by itself. A host program sets a sink with `SetNetLogSink`.
 
-The public namespace is `silkroad::net`. Headers are under `cpp/include/silkroad/net/`.
+The public namespace is `silkroad::net` in C++ and `Silkroad.Net` in C#. Headers are under
+`cpp/include/silkroad/net/`, the C# sources under `dotnet/src/Silkroad.Net/`.
 
 ## Use it from CMake
 
@@ -45,6 +46,26 @@ std::vector<uint8_t> frame = p.Frame(nullptr, false);
 The tests are not built when the library is added with `add_subdirectory`. Set
 `SILKROAD_NET_BUILD_TESTS=ON` to build them.
 
+## Use it from C#
+
+`dotnet/src/Silkroad.Net` targets `netstandard2.1` and `net8.0` and needs nothing beyond the BCL.
+Add the project (or a git submodule of this repo) to your solution:
+
+```
+dotnet add reference extern/silkroad-net/dotnet/src/Silkroad.Net/Silkroad.Net.csproj
+```
+
+```csharp
+using Silkroad.Net;
+
+var p = new Packet { Opcode = 0x2001, Body = new byte[] { 0x01, 0x02 } };
+byte[] frame = p.Frame();
+```
+
+The class names follow the C++ ones (`Packet`, `Multipart`, `SroSecurity`, `Blowfish`, `Connector`).
+C++ free functions became static members: `Massive.Build` (`BuildMassive`), `Md5.Hex` (`Md5Hex`) and
+`NetLog.SetSink` (`SetNetLogSink`).
+
 ## Build and test
 
 Requires CMake 3.16 or newer and a C++17 compiler (Visual Studio 2019 or newer, GCC or Clang).
@@ -58,6 +79,15 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 Use `-A x64` for a 64-bit build.
+
+C# (the .NET 8 SDK; the same command on Windows and Linux):
+
+```
+dotnet test dotnet/Silkroad.Net.sln -c Release
+dotnet test dotnet/tests/Silkroad.Net.Tests -c Release -p:LibTfm=netstandard2.1
+```
+
+The second command runs the same tests against the `netstandard2.1` build of the library.
 
 Linux:
 
