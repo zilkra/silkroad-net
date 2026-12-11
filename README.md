@@ -1,5 +1,7 @@
 # silkroad-net
 
+[![CI](https://github.com/zilkra/silkroad-net/actions/workflows/ci.yml/badge.svg)](https://github.com/zilkra/silkroad-net/actions/workflows/ci.yml)
+
 The wire layer of Silkroad Online servers and clients: packet framing, the 0x5000 handshake,
 Blowfish, MD5 and a TCP connector. The same behaviour is kept in every language of this repo.
 
