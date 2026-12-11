@@ -8,13 +8,19 @@ namespace Silkroad.Net.Tests
     public class BlowfishTests
     {
         [Fact]
-        public void InitialStateIsTheDigitsOfPi()
+        public void InitialStateTableHoldsTheStandardWords()
         {
-            Assert.Equal(18 + 4 * 256, PiTable.Words.Length);
-            Assert.Equal(0x243f6a88u, PiTable.Words[0]);      // first P word
-            Assert.Equal(0x85a308d3u, PiTable.Words[1]);
-            Assert.Equal(0xd1310ba6u, PiTable.Words[18]);     // first S-box word
-            Assert.Equal(0x3ac372e6u, PiTable.Words[PiTable.Words.Length - 1]);   // last S-box word
+            uint[] w = BlowfishInitialState.Words;
+            Assert.Equal(18 + 4 * 256, w.Length);
+            Assert.Equal(BlowfishInitialState.WordCount, w.Length);
+            Assert.Equal(0x243f6a88u, w[0]);                  // first P word (the digits of pi)
+            Assert.Equal(0x85a308d3u, w[1]);
+            Assert.Equal(0x8979fb1bu, w[17]);                 // last P word
+            Assert.Equal(0xd1310ba6u, w[18]);                 // first word of S-box 1
+            Assert.Equal(0x4b7a70e9u, w[18 + 256]);           // first word of S-box 2
+            Assert.Equal(0xe93d5a68u, w[18 + 512]);           // first word of S-box 3
+            Assert.Equal(0x3a39ce37u, w[18 + 768]);           // first word of S-box 4
+            Assert.Equal(0x3ac372e6u, w[w.Length - 1]);       // last word of S-box 4
         }
 
         [Fact]
