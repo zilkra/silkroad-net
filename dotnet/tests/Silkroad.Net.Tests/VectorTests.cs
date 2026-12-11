@@ -14,7 +14,7 @@ namespace Silkroad.Net.Tests
         [InlineData("blowfish.txt", 30)]
         [InlineData("md5.txt", 15)]
         [InlineData("handshake.txt", 19)]
-        [InlineData("framing.txt", 60)]
+        [InlineData("framing.txt", 95)]
         public void FileHoldsEnoughCases(string file, int minimum)
         {
             Assert.True(VectorFile.Load(file).Count >= minimum);
@@ -222,6 +222,9 @@ namespace Silkroad.Net.Tests
                 case "plain": Plain(c); break;
                 case "stamped": Stamped(c); break;
                 case "encrypted": Encrypted(c); break;
+                case "secure": Secure(c); break;
+                case "flagged": Flagged(c); break;
+                case "frame_size": FrameSize(c); break;
                 case "relay": Relay(c); break;
                 case "parse": Parse(c); break;
                 case "massive_write": MassiveWrite(c); break;
@@ -286,6 +289,71 @@ namespace Silkroad.Net.Tests
             Assert.Equal((byte)c.Num("crc_u8"), q.Crc);
             Assert.Equal(p.Body, q.Body);
             Assert.True(q.Encrypted);
+        }
+
+        private static void Secure(VectorCase c)
+        {
+            SroSecurity s = new SroSecurity();
+            s.SetSessionKey(c.Bytes("key"));
+            s.InitializeCount(c.Num("count_seed_u32"));
+            s.InitializeCrc(c.Num("crc_seed_u32"));
+            for (int i = 0; c.Has("p" + i + "_opcode_u16"); i++)
+            {
+                Packet p = new Packet { Opcode = (ushort)c.Num("p" + i + "_opcode_u16"), Body = c.Bytes("p" + i + "_body") };
+                Assert.Equal(c.Bytes("p" + i + "_frame"), p.FrameSecure(s));
+                Packet q = Packet.ParseEncrypted(c.Bytes("p" + i + "_frame"), s);
+                Assert.Equal(p.Opcode, q.Opcode);
+                Assert.Equal((byte)c.Num("p" + i + "_count_u8"), q.Count);
+                Assert.Equal((byte)c.Num("p" + i + "_crc_u8"), q.Crc);
+                Assert.Equal(p.Body, q.Body);
+                Assert.True(q.Encrypted);
+            }
+        }
+
+        private static void Flagged(VectorCase c)
+        {
+            SroSecurity s = new SroSecurity();
+            s.SetSessionKey(c.Bytes("key"));
+            s.InitializeCount(c.Num("count_seed_u32"));
+            s.InitializeCrc(c.Num("crc_seed_u32"));
+            Packet p = new Packet { Opcode = (ushort)c.Num("opcode_u16"), Body = c.Bytes("body") };
+            switch (c.Text("mode"))
+            {
+                case "flag_only": Assert.Equal(c.Bytes("frame"), p.Frame(null, true)); break;
+                case "body_enciphered": Assert.Equal(c.Bytes("frame"), p.Frame(s, true)); break;
+                default: throw new Xunit.Sdk.XunitException("unknown mode " + c.Text("mode"));
+            }
+        }
+
+        private static void FrameSize(VectorCase c)
+        {
+            SroSecurity s = new SroSecurity();
+            s.SetSessionKey(c.Bytes("key"));
+            s.InitializeCount(c.Num("count_seed_u32"));
+            s.InitializeCrc(c.Num("crc_seed_u32"));
+            int len = (int)c.Num("body_len_u16");
+            Packet p = new Packet { Opcode = 0x7777, Body = new byte[len] };
+            for (int i = 0; i < len; i++) p.Body[i] = (byte)(i * 31 + 7);
+            byte[] frame;
+            switch (c.Text("mode"))
+            {
+                case "plain": frame = p.Frame(); break;
+                case "flagged": frame = p.Frame(s, true); break;
+                case "stamped": frame = p.Frame(s); break;
+                case "encrypted": frame = p.FrameEncrypted(s, (byte)c.Num("count_u8"), (byte)c.Num("crc_u8")); break;
+                case "secure": frame = p.FrameSecure(s); break;
+                default: throw new Xunit.Sdk.XunitException("unknown mode " + c.Text("mode"));
+            }
+            bool ok = c.Text("result") == "ok";
+            Assert.Equal(!ok, frame.Length == 0);
+            Assert.Equal((byte)c.Num("next_count_u8"), s.NextCountByte());
+            if (!ok)
+            {
+                return;
+            }
+            Assert.Equal((int)c.Num("frame_len_u32"), frame.Length);
+            Assert.Equal(c.Bytes("frame_head"), frame.AsSpan(0, 16).ToArray());
+            Assert.Equal(c.Bytes("frame_tail"), frame.AsSpan(frame.Length - 16).ToArray());
         }
 
         private static void Relay(VectorCase c)

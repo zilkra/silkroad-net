@@ -97,7 +97,10 @@ Packet Packet::ParseSecureRelay(const std::vector<uint8_t> &frame) {
 }
 
 std::vector<uint8_t> Packet::Frame(SroSecurity *security, bool encrypted) const {
-    const uint16_t body_size = static_cast<uint16_t>(body.size() & 0x7fffu);
+    if (body.size() > kMaxBodySize) {
+        return std::vector<uint8_t>();
+    }
+    const uint16_t body_size = static_cast<uint16_t>(body.size());
     const uint16_t raw_size = static_cast<uint16_t>(body_size | (encrypted ? 0x8000u : 0u));
 
     std::vector<uint8_t> frame(6);
@@ -126,8 +129,10 @@ std::vector<uint8_t> Packet::Frame(SroSecurity &security, bool encrypted) const 
 std::vector<uint8_t> Packet::FrameEncrypted(SroSecurity &security,
                                             uint8_t count,
                                             uint8_t crc) const {
-    const uint16_t body_size =
-        static_cast<uint16_t>(body.size() & 0x7fffu);
+    if (body.size() > kMaxBodySize) {
+        return std::vector<uint8_t>();
+    }
+    const uint16_t body_size = static_cast<uint16_t>(body.size());
 
     std::vector<uint8_t> region;
     region.reserve(RoundUp8(4 + body_size));
@@ -143,6 +148,24 @@ std::vector<uint8_t> Packet::FrameEncrypted(SroSecurity &security,
     WriteLe16(frame, 0, static_cast<uint16_t>(body_size | 0x8000u));
     frame.insert(frame.end(), region.begin(), region.end());
     return frame;
+}
+
+std::vector<uint8_t> Packet::FrameSecure(SroSecurity &security) const {
+    if (body.size() > kMaxBodySize) {
+        return std::vector<uint8_t>();
+    }
+    const uint16_t body_size = static_cast<uint16_t>(body.size());
+
+    // The plaintext frame as the crc sees it: 0x8000 set, count in place, crc byte zero.
+    std::vector<uint8_t> plain(6);
+    WriteLe16(plain, 0, static_cast<uint16_t>(body_size | 0x8000u));
+    WriteLe16(plain, 2, opcode);
+    plain[4] = security.NextCountByte();
+    plain[5] = 0;
+    plain.insert(plain.end(), body.begin(), body.end());
+    const uint8_t count = plain[4];
+    const uint8_t crc = security.ComputeCrcByte(plain.data(), plain.size());
+    return FrameEncrypted(security, count, crc);
 }
 
 } // namespace net

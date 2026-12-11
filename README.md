@@ -11,7 +11,7 @@ Blowfish, MD5 and a TCP connector. The same behaviour is kept in every language 
 
 ## What the library does
 
-- Frames: build and parse plain, stamped (count and crc bytes), encrypted and relayed frames.
+- Frames: build and parse plain, stamped (count and crc bytes), encrypted, stamped secure and relayed frames. A body over 32767 bytes is refused (the builder returns no frame).
 - Massive messages: split a large inner packet into 0x600D frames and put them back together.
 - Handshake: both sides of the 0x5000 key exchange, with an injectable random source for tests.
 - Blowfish ECB in the Silkroad byte order, and MD5.

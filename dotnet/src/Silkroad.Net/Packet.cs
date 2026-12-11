@@ -9,7 +9,11 @@ namespace Silkroad.Net
     /// </summary>
     public sealed class Packet
     {
-        /// <summary>The largest body a frame can carry (15 bit size field).</summary>
+        /// <summary>
+        /// The largest body a frame can carry (15 bit size field; bit 15 is the secure flag). The <c>Frame*</c>
+        /// builders refuse a longer body: they return an empty array (a built frame is never empty) and leave the
+        /// count generator untouched.
+        /// </summary>
         public const int MaxBodySize = 0x7fff;
 
         public ushort Opcode { get; set; }
@@ -127,12 +131,18 @@ namespace Silkroad.Net
         /// <summary>
         /// Builds a frame. With <paramref name="security"/> the count byte is taken from its generator and the crc
         /// byte is computed over the frame (crc byte set to 0). With <paramref name="encrypted"/> the 0x8000 flag is
-        /// set and, when security is given, only the body is enciphered; for a full secure frame use
-        /// <see cref="FrameEncrypted"/>.
+        /// set and, when security is given, ONLY the body is enciphered (whole 8 byte blocks, no padding, opcode,
+        /// count and crc stay in the clear). No parser of this library reads that layout back; it exists for
+        /// diagnostic tools. For a real secure frame use <see cref="FrameSecure"/> or <see cref="FrameEncrypted"/>.
+        /// A body over <see cref="MaxBodySize"/> gives an empty array.
         /// </summary>
         public byte[] Frame(SroSecurity? security = null, bool encrypted = false)
         {
-            int bodySize = CheckedBodySize();
+            if (Body.Length > MaxBodySize)
+            {
+                return Array.Empty<byte>();
+            }
+            int bodySize = Body.Length;
             byte[] frame = new byte[6 + bodySize];
             WriteLe16(frame, 0, (ushort)(bodySize | (encrypted ? 0x8000 : 0)));
             WriteLe16(frame, 2, Opcode);
@@ -153,7 +163,8 @@ namespace Silkroad.Net
 
         /// <summary>
         /// Builds a secure frame with the given count and crc bytes: size | 0x8000, then the Blowfish encrypted region
-        /// (opcode, count, crc, body, zero padding up to a multiple of 8).
+        /// (opcode, count, crc, body, zero padding up to a multiple of 8). <see cref="ParseEncrypted"/> reads it back.
+        /// A body over <see cref="MaxBodySize"/> gives an empty array.
         /// </summary>
         public byte[] FrameEncrypted(SroSecurity security, byte count, byte crc)
         {
@@ -161,7 +172,11 @@ namespace Silkroad.Net
             {
                 throw new ArgumentNullException(nameof(security));
             }
-            int bodySize = CheckedBodySize();
+            if (Body.Length > MaxBodySize)
+            {
+                return Array.Empty<byte>();
+            }
+            int bodySize = Body.Length;
             byte[] region = new byte[RoundUp8(4 + bodySize)];
             region[0] = (byte)Opcode;
             region[1] = (byte)(Opcode >> 8);
@@ -176,14 +191,31 @@ namespace Silkroad.Net
             return frame;
         }
 
-        private int CheckedBodySize()
+        /// <summary>
+        /// Builds a stamped secure frame: the layout of <see cref="FrameEncrypted"/>, with the count byte taken from
+        /// the count generator of <paramref name="security"/> and the crc byte computed by it. The crc covers the
+        /// plaintext frame (size | 0x8000, opcode, count, crc byte 0, body), the way the plain path does. A client uses
+        /// it for requests a server only accepts in secure form. A body over <see cref="MaxBodySize"/> gives an empty
+        /// array and the count generator does not advance.
+        /// </summary>
+        public byte[] FrameSecure(SroSecurity security)
         {
+            if (security == null)
+            {
+                throw new ArgumentNullException(nameof(security));
+            }
             if (Body.Length > MaxBodySize)
             {
-                throw new InvalidOperationException(
-                    "The body of " + Body.Length + " bytes does not fit the 15 bit frame size field (" + MaxBodySize + ").");
+                return Array.Empty<byte>();
             }
-            return Body.Length;
+            byte[] plain = new byte[6 + Body.Length];
+            WriteLe16(plain, 0, (ushort)(Body.Length | 0x8000));
+            WriteLe16(plain, 2, Opcode);
+            plain[4] = security.NextCountByte();
+            plain[5] = 0;
+            Array.Copy(Body, 0, plain, 6, Body.Length);
+            byte crc = security.ComputeCrcByte(plain);
+            return FrameEncrypted(security, plain[4], crc);
         }
 
         private static ushort ReadLe16(ReadOnlySpan<byte> b, int o)

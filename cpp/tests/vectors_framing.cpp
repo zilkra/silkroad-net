@@ -79,6 +79,67 @@ void Encrypted(const vec::Case &c) {
     vec::True(c, "marked secure", q.encrypted);
 }
 
+void Secure(const vec::Case &c) {
+    SroSecurity s;
+    s.SetSessionKey(c.bytes("key").data());
+    s.InitializeCount(c.num("count_seed_u32"));
+    s.InitializeCrc(c.num("crc_seed_u32"));
+    for (size_t i = 0; c.has(Key("p", i, "_opcode_u16")); ++i) {
+        Packet p;
+        p.opcode = uint16_t(c.num(Key("p", i, "_opcode_u16")));
+        p.body = c.bytes(Key("p", i, "_body"));
+        vec::Bytes(c, Key("p", i, " frame").c_str(), p.FrameSecure(s), c.bytes(Key("p", i, "_frame")));
+        const Packet q = Packet::ParseEncrypted(c.bytes(Key("p", i, "_frame")), s);
+        vec::Num(c, Key("p", i, " parsed opcode").c_str(), q.opcode, p.opcode);
+        vec::Num(c, Key("p", i, " parsed count").c_str(), q.count, c.num(Key("p", i, "_count_u8")));
+        vec::Num(c, Key("p", i, " parsed crc").c_str(), q.crc, c.num(Key("p", i, "_crc_u8")));
+        vec::Bytes(c, Key("p", i, " parsed body").c_str(), q.body, p.body);
+        vec::True(c, Key("p", i, " marked secure").c_str(), q.encrypted);
+    }
+}
+
+void Flagged(const vec::Case &c) {
+    SroSecurity s;
+    s.SetSessionKey(c.bytes("key").data());
+    s.InitializeCount(c.num("count_seed_u32"));
+    s.InitializeCrc(c.num("crc_seed_u32"));
+    Packet p;
+    p.opcode = uint16_t(c.num("opcode_u16"));
+    p.body = c.bytes("body");
+    const std::string mode = c.text("mode");
+    if (mode == "flag_only") vec::Bytes(c, "frame", p.Frame(nullptr, true), c.bytes("frame"));
+    else if (mode == "body_enciphered") vec::Bytes(c, "frame", p.Frame(s, true), c.bytes("frame"));
+    else vec::Fail(c.name, "unknown mode", mode, "flag_only or body_enciphered");
+}
+
+void FrameSize(const vec::Case &c) {
+    SroSecurity s;
+    s.SetSessionKey(c.bytes("key").data());
+    s.InitializeCount(c.num("count_seed_u32"));
+    s.InitializeCrc(c.num("crc_seed_u32"));
+    Packet p;
+    p.opcode = 0x7777;
+    const uint32_t len = c.num("body_len_u16");
+    for (uint32_t i = 0; i < len; ++i) p.body.push_back(uint8_t(i * 31 + 7));
+    const std::string mode = c.text("mode");
+    Bytes frame;
+    if (mode == "plain") frame = p.Frame(nullptr, false);
+    else if (mode == "flagged") frame = p.Frame(s, true);
+    else if (mode == "stamped") frame = p.Frame(s, false);
+    else if (mode == "encrypted") frame = p.FrameEncrypted(s, uint8_t(c.num("count_u8")), uint8_t(c.num("crc_u8")));
+    else if (mode == "secure") frame = p.FrameSecure(s);
+    else vec::Fail(c.name, "unknown mode", mode, "plain, flagged, stamped, encrypted or secure");
+    const bool ok = c.text("result") == "ok";
+    vec::True(c, ok ? "a frame is built" : "the frame is refused (empty)", frame.empty() == !ok);
+    vec::Num(c, "next count byte", s.NextCountByte(), c.num("next_count_u8"));
+    if (!ok) return;
+    vec::Num(c, "frame length", uint32_t(frame.size()), c.num("frame_len_u32"));
+    if (frame.size() >= 16) {
+        vec::Bytes(c, "frame head", Bytes(frame.begin(), frame.begin() + 16), c.bytes("frame_head"));
+        vec::Bytes(c, "frame tail", Bytes(frame.end() - 16, frame.end()), c.bytes("frame_tail"));
+    }
+}
+
 void Relay(const vec::Case &c) {
     const Packet q = Packet::ParseSecureRelay(c.bytes("frame"));
     vec::Num(c, "opcode", q.opcode, c.num("opcode_u16"));
@@ -155,11 +216,14 @@ int main() {
         else if (kind == "plain") Plain(c);
         else if (kind == "stamped") Stamped(c);
         else if (kind == "encrypted") Encrypted(c);
+        else if (kind == "secure") Secure(c);
+        else if (kind == "flagged") Flagged(c);
+        else if (kind == "frame_size") FrameSize(c);
         else if (kind == "relay") Relay(c);
         else if (kind == "parse") Parse(c);
         else if (kind == "massive_write") MassiveWrite(c);
         else if (kind == "massive_read") MassiveRead(c);
         else vec::Fail(c.name, "unknown kind", kind, "a known kind");
     }
-    return vec::Finish("vectors_framing", cases.size(), 60);
+    return vec::Finish("vectors_framing", cases.size(), 95);
 }

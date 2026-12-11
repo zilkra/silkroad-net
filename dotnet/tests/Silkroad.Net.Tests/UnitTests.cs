@@ -94,8 +94,11 @@ namespace Silkroad.Net.Tests
             Packet p = new Packet { Opcode = 1, Body = new byte[Packet.MaxBodySize] };
             Assert.Equal(6 + Packet.MaxBodySize, p.Frame().Length);
             p.Body = new byte[Packet.MaxBodySize + 1];
-            Assert.Throws<InvalidOperationException>(() => p.Frame());
-            Assert.Throws<InvalidOperationException>(() => p.FrameEncrypted(new SroSecurity(), 0, 0));
+            Assert.Empty(p.Frame());
+            Assert.Empty(p.FrameEncrypted(new SroSecurity(), 0, 0));
+            SroSecurity s = new SroSecurity();
+            Assert.Empty(p.FrameSecure(s));
+            Assert.Empty(p.Frame(s));
         }
 
         [Fact]

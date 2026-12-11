@@ -23,6 +23,31 @@
 #                         and marks the packet as secure.
 # kind = relay            frame, opcode_u16, count_u8, crc_u8, body: the zero padded 0x8000 form
 #                         whose body is NOT encrypted (ParseSecureRelay).
+# kind = secure           key (session key, 8), count_seed_u32, crc_seed_u32 and numbered packets
+#                         p0, p1, ...: pN_opcode_u16, pN_body, pN_frame, pN_count_u8, pN_crc_u8.
+#                         FrameSecure frames them in order by one security object, so the count byte
+#                         advances. The frame is the encrypted layout above; its count byte comes
+#                         from the count generator and its crc byte is the crc of the plaintext
+#                         frame (size | 0x8000, opcode, count, crc byte 0, body). ParseEncrypted gives
+#                         opcode, count, crc and body back.
+# kind = flagged          mode (flag_only | body_enciphered), key, count_seed_u32, crc_seed_u32,
+#                         opcode_u16, body, frame: the legacy Frame(security, true) layout, size field
+#                         with the 0x8000 flag, then opcode, count, crc in the clear and the body
+#                         (body_enciphered: whole 8 byte blocks of the body enciphered, no padding;
+#                         flag_only: no security object, body left as is). No reader of this library
+#                         understands it; it is pinned so that every language builds the same bytes
+#                         for tools that still send it. Use kind = secure for a real secure frame.
+# kind = frame_size       mode (plain | flagged | stamped | encrypted | secure), body_len_u16,
+#                         key, count_seed_u32, crc_seed_u32, count_u8 and crc_u8 (used by mode
+#                         encrypted), result (ok | refused), next_count_u8, and for ok also
+#                         frame_len_u32, frame_head (first 16 bytes), frame_tail (last 16 bytes).
+#                         Byte i of the body is (i * 31 + 7) mod 256. plain is Frame without a
+#                         security object, flagged is Frame(security, true), stamped is Frame(
+#                         security, false). A body of 7fff bytes is the largest that fits; 8000 or
+#                         more is refused: the builder gives no frame at all (an empty result) and
+#                         does not touch the count generator. next_count_u8 is the next count byte
+#                         the security object hands out after the attempt (the first of the
+#                         sequence when the frame was refused or built without a count byte).
 # kind = parse            mode (plain | encrypted | relay), key (for encrypted, else '-'), frame,
 #                         result (ok | empty); for ok also opcode_u16, count_u8, crc_u8, body.
 #                         Lenient cases are listed too: a plain frame whose body is cut short is
@@ -374,6 +399,313 @@ opcode_u16 = 7003
 count_u8 = f0
 crc_u8 = 0f
 body = 09121b242d363f48515a636c
+end
+
+case secure_known_item_use
+kind = secure
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000002d
+crc_seed_u32 = 00000006
+p0_opcode_u16 = 704c
+p0_body = 14ed08aabbccdd
+p0_frame = 07807be5bc44c067fc98a12a2ce18890d785
+p0_count_u8 = fd
+p0_crc_u8 = 22
+end
+
+case secure_stream_seed7f_85
+kind = secure
+key = f73af2a993e6ba01
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+p0_opcode_u16 = 704c
+p0_body = 14ed08aabbccdd
+p0_frame = 07806899349b9ca3128bff78725a892b1c02
+p0_count_u8 = b9
+p0_crc_u8 = 3b
+p1_opcode_u16 = 9000
+p1_body = -
+p1_frame = 008043f84b7309bd6df8
+p1_count_u8 = f7
+p1_crc_u8 = ff
+p2_opcode_u16 = 7001
+p2_body = 01020304
+p2_frame = 048069c40d158882315e
+p2_count_u8 = 95
+p2_crc_u8 = b5
+p3_opcode_u16 = 7002
+p3_body = 090a0b0c0d
+p3_frame = 0580c8f60d08c097afb5420ff1d589ba3e60
+p3_count_u8 = 88
+p3_crc_u8 = 88
+p4_opcode_u16 = 2001
+p4_body = 02132435465768798a9bacbd
+p4_frame = 0c803f4b3fcf4982202cce1af241e3f7fb39
+p4_count_u8 = e4
+p4_crc_u8 = f6
+p5_opcode_u16 = 7003
+p5_body = 070a0d101316191c1f2225282b2e3134373a3d404346494c4f5255585b5e6164676a6d707376797c7f8285888b8e9194979a9da0a3a6a9acafb2b5b8bbbec1c4c7cacdd0d3d6d9dcdfe2e5e8ebeef1f4f7fafd000306090c0f1215181b1e2124272a2d30
+p5_frame = 6480a6114dc2c13cefd3afec1e4e4b5fcf68832aa20d531ce1a6aba9a1bf84873efff1deac8a563b281a758458cdb37d7e453881ca0b692eeb604a281ad0dce5b93f8c632c19c4e1dbedc4af351eadfba8a54712d8924fbef0a6cd515aee85ba4f9beba004e1e3a3e3e0
+p5_count_u8 = 75
+p5_crc_u8 = be
+p6_opcode_u16 = 7004
+p6_body = 030e19242f3a45505b66717c87929da8b3bec9d4dfeaf5000b16212c37424d58636e79848f9aa5b0bbc6d1dce7f2fd08131e29343f4a55606b76818c97a2adb8c3ced9e4effa05101b26313c47525d68737e89949faab5c0cbd6e1ecf7020d18232e39444f5a65707b86919ca7b2bdc8d3dee9f4ff0a15202b36414c57626d78838e99a4afbac5d0dbe6f1fc07121d28333e49545f6a75808b96a1acb7c2cdd8e3eef9040f1a25303b46515c67727d88939ea9b4bfcad5e0ebf6010c17222d38434e59646f7a85909ba6b1bcc7d2dde8f3fe09141f2a35404b56616c77828d98a3aeb9c4cfdae5f0fb06111c27323d48535e69747f8a95a0abb6c1cc
+p6_frame = fc80646b803ea4815ddbe03ffec1e0785bf84b73419c1d91209469afd59c3c2d2c9ca47428e09fc0ab0b8bce9d23d976e2c1ea898b9bf8ba22543580df580fe36993ab9bc0a5836da7b415e38a216198d2e6997dfe28086c2b29c53c0a18fbd472305d0e6ba3d619e67a08deb45b9d5c0c406209945f7d00fded871c768ff11301db191a134462e8847a84cffaca3cead5ed0e93425cdf1d5675265b9a6741156aceb16fb52325ce088fcf3b11cb46ec75d95d99721050c64857fea6a7caa56ceaa5c04ae69331cf1074a5865c8f1eff9215c3ce12b8ded9fd44e573515e4a22ccc6e0fead6886900e2078f8b3f0bce95b6de18f474cccbf0b80b4d6ee34f008fafa
+p6_count_u8 = cc
+p6_crc_u8 = 8b
+p7_opcode_u16 = 7005
+p7_body = 030e19242f3a45505b66717c87929da8b3bec9d4dfeaf5000b16212c37424d58636e79848f9aa5b0bbc6d1dce7f2fd08131e29343f4a55606b76818c97a2adb8c3ced9e4effa05101b26313c47525d68737e89949faab5c0cbd6e1ecf7020d18232e39444f5a65707b86919ca7b2bdc8d3dee9f4ff0a15202b36414c57626d78838e99a4afbac5d0dbe6f1fc07121d28333e49545f6a75808b96a1acb7c2cdd8e3eef9040f1a25303b46515c67727d88939ea9b4bfcad5e0ebf6010c17222d38434e59646f7a85909ba6b1bcc7d2dde8f3fe09141f2a35404b56616c77828d98a3aeb9c4cfdae5f0fb06111c27323d48535e69747f8a95a0abb6c1ccd7
+p7_frame = fd80f05699681f3184d8e03ffec1e0785bf84b73419c1d91209469afd59c3c2d2c9ca47428e09fc0ab0b8bce9d23d976e2c1ea898b9bf8ba22543580df580fe36993ab9bc0a5836da7b415e38a216198d2e6997dfe28086c2b29c53c0a18fbd472305d0e6ba3d619e67a08deb45b9d5c0c406209945f7d00fded871c768ff11301db191a134462e8847a84cffaca3cead5ed0e93425cdf1d5675265b9a6741156aceb16fb52325ce088fcf3b11cb46ec75d95d99721050c64857fea6a7caa56ceaa5c04ae69331cf1074a5865c8f1eff9215c3ce12b8ded9fd44e573515e4a22ccc6e0fead6886900e2078f8b3f0bce95b6de18f474cccbf0b80b4d6ee34f008fafa2f07377620db016f
+p7_count_u8 = 20
+p7_crc_u8 = f3
+end
+
+case secure_stream_seed_zero
+kind = secure
+key = a3b23d0df69fc61f
+count_seed_u32 = 00000000
+crc_seed_u32 = 00000000
+p0_opcode_u16 = 1001
+p0_body = 01020304
+p0_frame = 04808f4af4aa288e0759
+p0_count_u8 = a6
+p0_crc_u8 = c0
+p1_opcode_u16 = 1002
+p1_body = 01030507
+p1_frame = 0480876b764a67610560
+p1_count_u8 = 62
+p1_crc_u8 = ac
+end
+
+case flagged_flag_only
+kind = flagged
+mode = flag_only
+key = f73af2a993e6ba01
+count_seed_u32 = 00000000
+crc_seed_u32 = 00000000
+opcode_u16 = 0102
+body = 111111111111111111111111
+frame = 0c8002010000111111111111111111111111
+end
+
+case flagged_body_enciphered_12
+kind = flagged
+mode = body_enciphered
+key = f73af2a993e6ba01
+count_seed_u32 = 0000002d
+crc_seed_u32 = 00000006
+opcode_u16 = 7001
+body = 01060b10151a1f24292e3338
+frame = 0c800170fd307dfdaa624892c75b292e3338
+end
+
+case flagged_body_enciphered_11_tail_left_alone
+kind = flagged
+mode = body_enciphered
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+opcode_u16 = 7002
+body = 01060b10151a1f24292e33
+frame = 0b800270b99c72de14da998d1dfa292e33
+end
+
+case flagged_empty_body
+kind = flagged
+mode = body_enciphered
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+opcode_u16 = 9000
+body = -
+frame = 00800090b968
+end
+
+case frame_size_plain_7fff
+kind = frame_size
+mode = plain
+body_len_u16 = 7fff
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = ok
+next_count_u8 = b9
+frame_len_u32 = 00008005
+frame_head = ff7f777700000726456483a2c1e0ff1e
+frame_tail = f81736557493b2d1f00f2e4d6c8baac9
+end
+
+case frame_size_plain_8000
+kind = frame_size
+mode = plain
+body_len_u16 = 8000
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = refused
+next_count_u8 = b9
+end
+
+case frame_size_flagged_7fff
+kind = frame_size
+mode = flagged
+body_len_u16 = 7fff
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = ok
+next_count_u8 = f7
+frame_len_u32 = 00008005
+frame_head = ffff7777b94d8fd2c098ddea7c57ffc7
+frame_tail = 2cc9e1336f070e4a3b0f2e4d6c8baac9
+end
+
+case frame_size_flagged_8000
+kind = frame_size
+mode = flagged
+body_len_u16 = 8000
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = refused
+next_count_u8 = b9
+end
+
+case frame_size_stamped_7fff
+kind = frame_size
+mode = stamped
+body_len_u16 = 7fff
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = ok
+next_count_u8 = f7
+frame_len_u32 = 00008005
+frame_head = ff7f7777b9280726456483a2c1e0ff1e
+frame_tail = f81736557493b2d1f00f2e4d6c8baac9
+end
+
+case frame_size_stamped_8000
+kind = frame_size
+mode = stamped
+body_len_u16 = 8000
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = refused
+next_count_u8 = b9
+end
+
+case frame_size_encrypted_7fff
+kind = frame_size
+mode = encrypted
+body_len_u16 = 7fff
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = ok
+next_count_u8 = b9
+frame_len_u32 = 0000800a
+frame_head = ffffb5121f45f679e2ba6048170c8d3f
+frame_tail = a7517dfacbdb778eb0b27b513d31124f
+end
+
+case frame_size_encrypted_8000
+kind = frame_size
+mode = encrypted
+body_len_u16 = 8000
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = refused
+next_count_u8 = b9
+end
+
+case frame_size_secure_7fff
+kind = frame_size
+mode = secure
+body_len_u16 = 7fff
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = ok
+next_count_u8 = f7
+frame_len_u32 = 0000800a
+frame_head = ffff31a62d0ccdc86ba46048170c8d3f
+frame_tail = a7517dfacbdb778eb0b27b513d31124f
+end
+
+case frame_size_secure_8000
+kind = frame_size
+mode = secure
+body_len_u16 = 8000
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = refused
+next_count_u8 = b9
+end
+
+case frame_size_plain_8001
+kind = frame_size
+mode = plain
+body_len_u16 = 8001
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = refused
+next_count_u8 = b9
+end
+
+case frame_size_plain_ffff
+kind = frame_size
+mode = plain
+body_len_u16 = ffff
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = refused
+next_count_u8 = b9
+end
+
+case frame_size_plain_7ffe
+kind = frame_size
+mode = plain
+body_len_u16 = 7ffe
+key = a3b23d0df69fc61f
+count_seed_u32 = 0000007f
+crc_seed_u32 = 00000085
+count_u8 = 01
+crc_u8 = 02
+result = ok
+next_count_u8 = b9
+frame_len_u32 = 00008004
+frame_head = fe7f777700000726456483a2c1e0ff1e
+frame_tail = d9f81736557493b2d1f00f2e4d6c8baa
 end
 
 case parse_plain_empty_input
