@@ -89,6 +89,16 @@ namespace Silkroad.Net.Tests
         }
 
         [Fact]
+        public void CrcOfNoDataIsZeroWhateverTheSeed()
+        {
+            SroSecurity s = new SroSecurity();
+            s.InitializeCrc(0x85);
+            Assert.Equal(0, s.ComputeCrcByte(ReadOnlySpan<byte>.Empty));
+            Assert.Equal(0, s.ComputeCrcByte(new byte[0]));
+            Assert.Equal(0, s.ComputeCrcByte(new byte[4].AsSpan(0, 0)));
+        }
+
+        [Fact]
         public void BodyOfTheMaximumSizeFitsOneByteMoreDoesNot()
         {
             Packet p = new Packet { Opcode = 1, Body = new byte[Packet.MaxBodySize] };

@@ -266,7 +266,8 @@ void SroSecurity::InitializeCrc(uint32_t crc_seed) {
 }
 
 uint8_t SroSecurity::ComputeCrcByte(const uint8_t *data, size_t len) const {
-    if (data == nullptr) {
+    // No data gives 0, whatever the pointer is (a zero length never dereferences it).
+    if (data == nullptr || len == 0) {
         return 0;
     }
 

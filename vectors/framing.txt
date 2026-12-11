@@ -11,7 +11,8 @@
 # kind = count_sequence   count_seed_u32, counts (the first 8 count bytes from NextCountByte).
 #                         A seed of 0 is replaced by 9abfb3b6.
 # kind = crc              crc_seed_u32, data, crc_u8: crc byte of data. Only the low byte of the
-#                         seed counts, and a low byte of 0 counts as 1.
+#                         seed counts, and a low byte of 0 counts as 1. Empty data gives 0 (an
+#                         implementation must not need a null pointer to get there).
 # kind = plain            opcode_u16, body, frame: unsecured frame, count and crc 0. Parse gives
 #                         the opcode and body back.
 # kind = stamped          count_seed_u32, crc_seed_u32 and numbered packets p0, p1, ...:

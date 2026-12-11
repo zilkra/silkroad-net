@@ -33,6 +33,7 @@ public:
     uint8_t NextCountByte();
 
     void InitializeCrc(uint32_t crc_seed);
+    // crc byte of data[0..len). No data (len 0, any pointer) gives 0.
     uint8_t ComputeCrcByte(const uint8_t *data, size_t len) const;
 
     static uint32_t ModPow(uint32_t base, uint32_t exp, uint32_t mod);

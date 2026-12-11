@@ -30,7 +30,10 @@ void Crc(const vec::Case &c) {
     SroSecurity s;
     s.InitializeCrc(c.num("crc_seed_u32"));
     const Bytes data = c.bytes("data");
-    vec::Num(c, "crc", s.ComputeCrcByte(data.empty() ? nullptr : data.data(), data.size()), c.num("crc_u8"));
+    // A non-null pointer even for empty data: the result must not depend on a null pointer.
+    const uint8_t dummy = 0;
+    vec::Num(c, "crc", s.ComputeCrcByte(data.empty() ? &dummy : data.data(), data.size()), c.num("crc_u8"));
+    if (data.empty()) vec::Num(c, "crc with a null pointer", s.ComputeCrcByte(nullptr, 0), c.num("crc_u8"));
 }
 
 void Plain(const vec::Case &c) {
