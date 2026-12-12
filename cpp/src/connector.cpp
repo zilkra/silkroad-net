@@ -54,6 +54,7 @@ bool Connector::Connect(const char *host, uint16_t port) {
     if (!wsa_started_) {
         return false;
     }
+    Close();   // a second Connect replaces the first connection
 
     char port_string[16];
     std::snprintf(port_string, sizeof(port_string), "%u",
@@ -196,6 +197,7 @@ void Connector::Close() {
 #ifdef _WIN32
         closesocket(socket_);
 #else
+        ::shutdown(socket_, SHUT_RDWR);   // close() alone does not wake a thread that waits in recv or poll
         ::close(socket_);
 #endif
         socket_ = INVALID_SOCKET;

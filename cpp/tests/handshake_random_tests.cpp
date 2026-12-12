@@ -68,6 +68,20 @@ int main() {
     Check(r1.x != 0 && r2.x != 0, "default source: x is not zero");
     Check(std::memcmp(r1.hs_key, r2.hs_key, 8) != 0, "default source differs between calls");
 
+    // A proof without a handshake is refused, even one that is right for an all-zero state.
+    {
+        uint8_t body[12] = {};
+        const uint8_t no_key[8] = {};
+        SroSecurity::ComputeClientSignature(SroSecurity::ModPow(0, 0, 0), 0, 0, no_key, body + 4);
+        uint8_t proof[8] = {};
+        SroSecurity server;
+        Check(!server.AcceptClientResponse(body, proof), "client response before BeginServerHandshake");
+
+        SroSecurity::ComputeServerSignature(0, 0, 0, no_key, proof);
+        SroSecurity client;
+        Check(!client.AcceptServerProof(proof, sizeof(proof)), "server proof before BeginClientHandshake");
+    }
+
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);
         return 1;

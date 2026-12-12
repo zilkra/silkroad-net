@@ -4,7 +4,7 @@
     <TargetFrameworks>netstandard2.1;net8.0</TargetFrameworks>
     <RootNamespace>Silkroad.Net</RootNamespace>
     <AssemblyName>Silkroad.Net</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Description>Silkroad Online wire layer: framing, handshake, Blowfish, MD5 and a TCP connector.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- CS1591: not every public member carries an XML comment. -->

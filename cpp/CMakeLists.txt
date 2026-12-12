@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(silkroad_net VERSION 0.1.0 LANGUAGES CXX)
+project(silkroad_net VERSION 0.1.1 LANGUAGES CXX)
 
 # Tests are built by default only when this is the top-level project, so a parent project that
 # pulls the library in with add_subdirectory does not build them.

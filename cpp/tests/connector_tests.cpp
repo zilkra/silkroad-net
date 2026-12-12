@@ -2,6 +2,8 @@
 #include "silkroad/net/connector.h"
 #include "silkroad/net/net_log.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -115,6 +117,37 @@ int main() {
     }
     SetNetLogSink(nullptr);
     server.join();
+
+    // A second Connect closes the first connection instead of leaking it.
+    {
+        Connector c;
+        Check(c.Connect("127.0.0.1", port), "first connect");
+        RawSocket first = ::accept(listener, nullptr, nullptr);
+        Check(c.Connect("127.0.0.1", port), "second connect");
+        RawSocket second = ::accept(listener, nullptr, nullptr);
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(first, &readable);
+        timeval tv = {5, 0};
+        const bool ended = ::select(static_cast<int>(first) + 1, &readable, nullptr, nullptr, &tv) == 1;
+        char byte = 0;
+        Check(ended && ::recv(first, &byte, 1, 0) == 0, "the first connection was closed");
+        CloseRaw(first);
+
+        // Close() from another thread ends a read that is waiting.
+        std::atomic<bool> returned(false);
+        std::thread reader([&c, &returned]() {
+            uint8_t b = 0;
+            c.RecvAll(&b, 1);
+            returned = true;
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        c.Close();
+        for (int i = 0; i < 100 && !returned; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        Check(returned, "Close() wakes a waiting read");
+        CloseRaw(second);   // also ends the read when the check above failed
+        reader.join();
+    }
 
     // Nothing listens on this port any more.
     CloseRaw(listener);

@@ -336,6 +336,14 @@ namespace Silkroad.Net.Tests
         }
 
         [Fact]
+        public void ClientRefusesAProofWithoutBegin()
+        {
+            SroSecurity client = new SroSecurity();
+            Assert.False(client.AcceptServerProof(SroSecurity.ComputeServerSignature(0, 0, 0, new byte[8])));
+            Assert.False(client.EncryptionReady);
+        }
+
+        [Fact]
         public void ServerRefusesWithoutBeginAndOnWrongLength()
         {
             SroSecurity server = new SroSecurity();

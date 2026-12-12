@@ -394,7 +394,8 @@ std::vector<uint8_t> SroSecurity::BuildClientResponse() {
 }
 
 bool SroSecurity::AcceptServerProof(const uint8_t *body, size_t len) {
-    if (body == nullptr || len < 8) {
+    // p is 0 until BeginClientHandshake: anybody can compute the proof for that state.
+    if (body == nullptr || len < 8 || client_p_ == 0) {
         return false;
     }
 
@@ -461,7 +462,8 @@ void SroSecurity::DeriveSessionKey(uint32_t shared_secret,
 }
 
 bool SroSecurity::AcceptClientResponse(const uint8_t body12[12], uint8_t server_sig_out[8]) {
-    if (body12 == nullptr || server_sig_out == nullptr) {
+    // p is 0 until BeginServerHandshake: anybody can compute the proof for that state.
+    if (body12 == nullptr || server_sig_out == nullptr || server_state_.p == 0) {
         return false;
     }
 

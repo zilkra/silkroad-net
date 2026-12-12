@@ -356,7 +356,8 @@ namespace Silkroad.Net
         /// <summary>Checks the server's proof (the 8 signature bytes; extra bytes are ignored). On success the session key is loaded.</summary>
         public bool AcceptServerProof(ReadOnlySpan<byte> body)
         {
-            if (body.Length < 8)
+            // p is 0 until BeginClientHandshake: anybody can compute the proof for that state.
+            if (body.Length < 8 || _clientP == 0)
             {
                 return false;
             }

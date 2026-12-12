@@ -28,10 +28,12 @@ public:
     Connector(const Connector &) = delete;
     Connector &operator=(const Connector &) = delete;
 
+    // Closes the current connection first, if there is one.
     bool Connect(const char *host, uint16_t port);
     bool SendAll(const uint8_t *data, int len) override;
     bool RecvAll(uint8_t *data, int len) override;
     bool WaitReadable(int timeout_ms) override;
+    // May be called from another thread: a SendAll, RecvAll or WaitReadable that waits there then returns.
     void Close() override;
     SOCKET socket() const { return socket_; }
 
